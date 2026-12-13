@@ -1,0 +1,189 @@
+/*
+ * esp32-f9p-bridge.ino  —  auto-baud raw relay
+ *
+ *   u-blox ZED-F9P (UART1) -> XIAO ESP32S3 -> USB-CDC COM4 -> MRTKLIB Monitor
+ *
+ * Why auto-baud: the F9P's UART1 rate is whatever the last configuration left it at
+ * (38400 factory, 115200 on many pre-configured breakout boards). A mismatch produces
+ * exactly the symptom seen in MRTKLIB: bytes flowing, 100% undecoded, a few 2-byte
+ * "text" fragments. So instead of guessing, this sketch measures.
+ *
+ * Boot sequence:
+ *   1. Listen at each candidate rate for ~1.1 s.
+ *   2. Score complete NMEA sentences ($....*CS CR LF) and UBX sync pairs (B5 62).
+ *   3. Lock onto the rate with the most valid frames and stream raw bytes.
+ *   4. While streaming, keep scoring. If the link turns to garbage for a full
+ *      10 s window, re-scan automatically.
+ *
+ * LED (GPIO21, active LOW): off = scanning, solid = locked, slow blink = no signal.
+ *
+ * Board: XIAO_ESP32S3, Tools > USB CDC On Boot = Enabled (D6/D7 are the UART0
+ * console pins, so `Serial` must be the native USB port, never UART0).
+ *
+ * This sketch never prints to USB. Serial is a binary pipe, not a console.
+ */
+
+#include <Arduino.h>
+
+// ------------------------------------------------------------------ pin / config
+static const int  PIN_GNSS_RX = 44;          // XIAO D7  <- F9P TX1
+static const int  PIN_GNSS_TX = 43;          // XIAO D6  -> F9P RX1
+static const int  PIN_LED     = 21;          // XIAO ESP32S3 user LED, active LOW
+
+// 0 = auto-detect. Set to a fixed rate (e.g. 115200) to skip scanning entirely.
+#define FORCE_BAUD 0
+
+static const uint32_t CANDIDATES[] = {
+  115200, 38400, 9600, 460800, 57600, 19200, 230400, 4800
+};
+static const size_t   N_CAND      = sizeof(CANDIDATES) / sizeof(CANDIDATES[0]);
+static const uint32_t PROBE_MS    = 1100;    // listen time per candidate
+static const uint32_t WINDOW_MS   = 10000;   // streaming health window
+
+HardwareSerial Gnss(1);
+static uint8_t   buf[1024];
+static uint32_t  gnssBaud   = 0;
+static bool      locked     = false;
+static uint32_t  winStart   = 0;
+static uint32_t  winBytes   = 0;
+static uint32_t  winFrames  = 0;
+static uint32_t  lastRxMs   = 0;
+
+// ------------------------------------------------------------------- measurement
+struct Probe {
+  uint32_t bytes     = 0;
+  uint32_t nmea      = 0;   // complete $...<CR><LF> sentences with a plausible body
+  uint32_t ubx       = 0;   // B5 62 sync pairs
+  uint32_t printable = 0;
+  uint32_t score() const { return nmea * 4 + ubx * 4; }
+};
+
+// Shared byte scanner, used both while probing and while streaming.
+struct Scanner {
+  bool     inNmea   = false;
+  uint16_t nmeaLen  = 0;
+  bool     prevB5   = false;
+
+  inline void feed(uint8_t c, Probe &p) {
+    p.bytes++;
+    if (c >= 0x20 && c <= 0x7E) p.printable++;
+
+    if (prevB5 && c == 0x62) { p.ubx++; prevB5 = false; }
+    else                     { prevB5 = (c == 0xB5); }
+
+    if (c == '$') { inNmea = true; nmeaLen = 0; return; }
+    if (!inNmea) return;
+    if (c == '\n') {
+      if (nmeaLen > 20) p.nmea++;      // "$GNGGA,...*hh\r\n" always exceeds 20 chars
+      inNmea = false;
+    } else if (c >= 0x20 && c <= 0x7E) {
+      nmeaLen++;
+      if (nmeaLen > 200) inNmea = false;
+    } else if (c != '\r') {
+      inNmea = false;                  // binary inside a sentence => not NMEA
+    }
+  }
+};
+
+static Scanner sc;
+
+static Probe probeBaud(uint32_t baud) {
+  Probe p;
+  Gnss.end();
+  Gnss.begin(baud, SERIAL_8N1, PIN_GNSS_RX, PIN_GNSS_TX);
+  sc = Scanner();                       // reset framing state per candidate
+  uint32_t t0 = millis();
+  while (millis() - t0 < PROBE_MS) {
+    int c = Gnss.read();
+    if (c < 0) { delay(2); continue; }
+    sc.feed((uint8_t)c, p);
+  }
+  return p;
+}
+
+static void scanAndLock() {
+  locked = false;
+  digitalWrite(PIN_LED, HIGH);          // LED off while scanning
+
+#if FORCE_BAUD
+  gnssBaud = FORCE_BAUD;
+  locked   = true;
+  Gnss.end();
+  Gnss.begin(gnssBaud, SERIAL_8N1, PIN_GNSS_RX, PIN_GNSS_TX);
+  sc = Scanner();
+#else
+  uint32_t bestBaud  = 115200;          // fallback if nothing decodes anywhere
+  uint32_t bestScore = 0;
+  uint32_t bestBytes = 0;
+
+  for (size_t i = 0; i < N_CAND; i++) {
+    Probe p = probeBaud(CANDIDATES[i]);
+    if (p.score() > bestScore ||
+        (p.score() == bestScore && p.bytes > bestBytes && p.score() > 0)) {
+      bestScore = p.score();
+      bestBytes = p.bytes;
+      bestBaud  = CANDIDATES[i];
+    }
+    if (bestScore >= 8) break;          // unambiguous signal, stop early
+  }
+
+  gnssBaud = bestBaud;
+  locked   = (bestScore > 0);
+  Gnss.end();
+  Gnss.begin(gnssBaud, SERIAL_8N1, PIN_GNSS_RX, PIN_GNSS_TX);
+  sc = Scanner();
+#endif
+
+  winStart  = millis();
+  winBytes  = 0;
+  winFrames = 0;
+  digitalWrite(PIN_LED, locked ? LOW : HIGH);
+}
+
+// ------------------------------------------------------------------------- setup
+void setup() {
+  pinMode(PIN_LED, OUTPUT);
+  digitalWrite(PIN_LED, HIGH);
+
+  Gnss.setRxBufferSize(8192);
+  Serial.begin(115200);                 // nominal only; a CDC port ignores this
+  scanAndLock();
+  lastRxMs = millis();
+}
+
+// -------------------------------------------------------------------------- loop
+void loop() {
+  Probe live;                           // lightweight per-chunk counters
+  int avail = Gnss.available();
+  if (avail > 0) {
+    if (avail > (int)sizeof(buf)) avail = (int)sizeof(buf);
+    int n = Gnss.read(buf, avail);
+    if (n > 0) {
+      Serial.write(buf, n);             // byte-exact relay, nothing added
+      lastRxMs = millis();
+      for (int i = 0; i < n; i++) sc.feed(buf[i], live);
+      winBytes  += live.bytes;
+      winFrames += live.nmea + live.ubx;
+    }
+  }
+
+  // Health check: lots of bytes but zero valid frames for a whole window means
+  // the receiver's rate changed (or the first guess was wrong) -> measure again.
+  if (millis() - winStart >= WINDOW_MS) {
+    if (winBytes > 1500 && winFrames == 0) {
+      scanAndLock();
+    } else {
+      winStart  = millis();
+      winBytes  = 0;
+      winFrames = 0;
+    }
+  }
+
+  // LED: solid while locked and receiving, slow blink when there is no signal.
+  bool receiving = (millis() - lastRxMs) < 400;
+  if (locked && receiving) {
+    digitalWrite(PIN_LED, LOW);
+  } else {
+    digitalWrite(PIN_LED, (millis() / 500) % 2 ? LOW : HIGH);
+  }
+}
