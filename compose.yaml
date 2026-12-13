@@ -1,0 +1,11 @@
+services:
+  mrtklib:
+    image: hatognss/mrtklib-docker-ui:0.5.0
+    container_name: mrtklib-web-ui
+    ports:
+      - "127.0.0.1:8080:8000"
+    volumes:
+      - workspace:/workspace
+
+volumes:
+  workspace:
