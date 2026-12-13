@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 240" width="1000" height="240" role="img" aria-labelledby="title">
+  <title id="title">GNSS Satellite Navigation — satellite over a polar sky plot</title>
+  <defs>
+    <radialGradient id="sky" cx="16%" cy="50%" r="85%">
+      <stop stop-color="#143558"/><stop offset="1" stop-color="#0d121b"/>
+    </radialGradient>
+    <g id="panel" stroke="#86dfff" stroke-width="2">
+      <rect width="45" height="32" rx="3" fill="#2068cc"/>
+      <path d="M15 0v32M30 0v32M0 16h45" stroke-width="1.5"/>
+    </g>
+  </defs>
+  <rect width="1000" height="240" rx="18" fill="url(#sky)"/>
+  <g transform="translate(160 120)" fill="none">
+    <g stroke="#47769b">
+      <circle r="96"/><circle r="67" stroke-dasharray="3 5"/>
+      <path d="M-108 0H108M0-108V108"/>
+    </g>
+    <ellipse rx="137" ry="39" transform="rotate(-33)" stroke="#55e6d1" stroke-width="3"/>
+    <circle cx="107" cy="-76" r="7" fill="#55e6d1"/>
+    <g transform="rotate(32)" stroke="#f3f9ff" stroke-width="5">
+      <path d="M-40 0H40"/>
+      <use href="#panel" x="-78" y="-16"/><use href="#panel" x="33" y="-16"/>
+      <rect x="-21" y="-24" width="42" height="48" rx="6" fill="#10243c"/>
+      <path d="M-12-13h24" stroke="#55e6d1"/>
+      <path d="M-12 35Q0 44 12 35M-21 46Q0 62 21 46" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g font-family="Helvetica, Arial, sans-serif">
+    <text x="330" y="115" font-size="104" font-weight="bold" letter-spacing="5" fill="#f3f9ff">GNSS</text>
+    <text x="336" y="175" font-size="27" letter-spacing="5" fill="#55e6d1">SATELLITE NAVIGATION</text>
+  </g>
+  <g transform="translate(944 61)" stroke="#334862" fill="none">
+    <circle r="98"/><circle r="144"/><circle r="190"/>
+    <path d="M-204 0H48M0-50V168M-50-50L36 36M-148 148L37-37"/>
+    <circle cx="-98" r="6" fill="#438aff"/><circle cx="-102" cy="102" r="6" fill="#b885ff"/>
+    <circle cy="98" r="6" fill="#ffb343"/>
+  </g>
+</svg>
