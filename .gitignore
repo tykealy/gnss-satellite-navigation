@@ -1,2 +1,5 @@
 # Keep Wi-Fi credentials out of version control
 */secrets.h
+
+.venv/
+__pycache__/

@@ -1,0 +1,12 @@
+[project]
+name = "gnss-satellite-navigation"
+version = "0.1.0"
+description = "Tools for recording and exploring GNSS data"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+]
