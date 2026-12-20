@@ -8,15 +8,19 @@ import numpy as np
 import xarray as xr
 
 
+if __package__:
+    from .constants import (
+        GPS_EARTH_ROTATION_RATE_RAD_S, GPS_EPOCH, GPS_GRAVITATIONAL_CONSTANT_M3_S2,
+        SPEED_OF_LIGHT_M_S, WGS84_ECCENTRICITY_SQUARED, WGS84_SEMI_MAJOR_AXIS_M,
+    )
+else:  # Notebook launched from lib/
+    from constants import (
+        GPS_EARTH_ROTATION_RATE_RAD_S, GPS_EPOCH, GPS_GRAVITATIONAL_CONSTANT_M3_S2,
+        SPEED_OF_LIGHT_M_S, WGS84_ECCENTRICITY_SQUARED, WGS84_SEMI_MAJOR_AXIS_M,
+    )
+
 GPS_PSEUDORANGE_CODES = {"L1": "C1C", "L2": "C2X"}
 
-_C = 299_792_458
-_MU = 3.986005e14
-_EARTH_RATE = 7.2921151467e-5
-_WGS84_SEMI_MAJOR_AXIS_M = 6_378_137.0
-_WGS84_FLATTENING = 1 / 298.257223563
-_WGS84_ECCENTRICITY_SQUARED = _WGS84_FLATTENING * (2 - _WGS84_FLATTENING)
-_GPS_EPOCH = np.datetime64("1980-01-06", "ns")
 _SECOND = np.timedelta64(1, "s")
 _NAV_FIELDS = (
     "SVclockBias", "SVclockDrift", "SVclockDriftRate", "GPSWeek", "Toe",
@@ -107,16 +111,16 @@ class GpsSatelliteCalculator:
             if sv not in self._ephemerides or not isfinite(pseudorange) or pseudorange <= 0:
                 continue
 
-            satellite_time = receive_time - _duration(pseudorange / _C)
+            satellite_time = receive_time - _duration(pseudorange / SPEED_OF_LIGHT_M_S)
             eph = self._ephemerides[sv].sel(time=satellite_time, method="nearest")
             clock_reference = eph.time.values[()]
             p = {name: eph[name].item() for name in _NAV_FIELDS}
 
-            week_start = _GPS_EPOCH + np.timedelta64(int(p["GPSWeek"]) * 7, "D")
+            week_start = GPS_EPOCH + np.timedelta64(int(p["GPSWeek"]) * 7, "D")
             orbit_reference = week_start + _duration(p["Toe"])
             semi_major_axis = p["sqrtA"] ** 2
             eccentricity = p["Eccentricity"]
-            mean_motion = sqrt(_MU / semi_major_axis**3) + p["DeltaN"]
+            mean_motion = sqrt(GPS_GRAVITATIONAL_CONSTANT_M3_S2 / semi_major_axis**3) + p["DeltaN"]
 
             def anomaly_at(time):
                 seconds_from_toe = (time - orbit_reference) / _SECOND
@@ -127,8 +131,8 @@ class GpsSatelliteCalculator:
             transmit_time = satellite_time
             for _ in range(4):
                 dt = (transmit_time - clock_reference) / _SECOND
-                relativistic = -2 * sqrt(_MU * semi_major_axis) * eccentricity
-                relativistic *= sin(anomaly_at(transmit_time)) / _C**2
+                relativistic = -2 * sqrt(GPS_GRAVITATIONAL_CONSTANT_M3_S2 * semi_major_axis) * eccentricity
+                relativistic *= sin(anomaly_at(transmit_time)) / SPEED_OF_LIGHT_M_S**2
                 clock_offset = p["SVclockBias"] + p["SVclockDrift"] * dt
                 clock_offset += p["SVclockDriftRate"] * dt**2 + relativistic
                 corrected_time = satellite_time - _duration(clock_offset)
@@ -180,7 +184,7 @@ def _ecef_position(
     u = phi + p["Cuc"] * cos_2phi + p["Cus"] * sin_2phi
     r = semi_major_axis * (1 - e * cos(anomaly)) + p["Crc"] * cos_2phi + p["Crs"] * sin_2phi
     i = p["Io"] + p["IDOT"] * tk + p["Cic"] * cos_2phi + p["Cis"] * sin_2phi
-    omega = p["Omega0"] + (p["OmegaDot"] - _EARTH_RATE) * tk - _EARTH_RATE * p["Toe"]
+    omega = p["Omega0"] + (p["OmegaDot"] - GPS_EARTH_ROTATION_RATE_RAD_S) * tk - GPS_EARTH_ROTATION_RATE_RAD_S * p["Toe"]
 
     x_orbit, y_orbit = r * cos(u), r * sin(u)
     return (
@@ -193,14 +197,14 @@ def _ecef_position(
 def _ecef_to_geodetic(x: float, y: float, z: float) -> tuple[float, float, float]:
     horizontal = hypot(x, y)
     longitude = atan2(y, x)
-    latitude = atan2(z, horizontal * (1 - _WGS84_ECCENTRICITY_SQUARED))
+    latitude = atan2(z, horizontal * (1 - WGS84_ECCENTRICITY_SQUARED))
     for _ in range(10):
         sin_latitude = sin(latitude)
-        prime_vertical_radius = _WGS84_SEMI_MAJOR_AXIS_M / sqrt(
-            1 - _WGS84_ECCENTRICITY_SQUARED * sin_latitude**2
+        prime_vertical_radius = WGS84_SEMI_MAJOR_AXIS_M / sqrt(
+            1 - WGS84_ECCENTRICITY_SQUARED * sin_latitude**2
         )
         updated_latitude = atan2(
-            z + _WGS84_ECCENTRICITY_SQUARED * prime_vertical_radius * sin_latitude,
+            z + WGS84_ECCENTRICITY_SQUARED * prime_vertical_radius * sin_latitude,
             horizontal,
         )
         if abs(updated_latitude - latitude) < 1e-14:
@@ -212,6 +216,6 @@ def _ecef_to_geodetic(x: float, y: float, z: float) -> tuple[float, float, float
     # Project onto the ellipsoid normal to avoid dividing by cos(latitude) at the poles.
     height = (
         horizontal * cos(latitude) + z * sin_latitude
-        - _WGS84_SEMI_MAJOR_AXIS_M * sqrt(1 - _WGS84_ECCENTRICITY_SQUARED * sin_latitude**2)
+        - WGS84_SEMI_MAJOR_AXIS_M * sqrt(1 - WGS84_ECCENTRICITY_SQUARED * sin_latitude**2)
     )
     return degrees(latitude), degrees(longitude), height
