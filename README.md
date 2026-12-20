@@ -71,6 +71,14 @@ uv run --locked python --version
 
 uv uses the Python 3.12 version specified in [`.python-version`](.python-version) and downloads it if needed. It creates `.venv` and installs the dependencies from [`uv.lock`](uv.lock), including `ipykernel` for notebooks. The second command should print `Python 3.12.x`. [How uv manages Python versions](https://docs.astral.sh/uv/guides/install-python/)
 
+### Run the tests
+
+From the repository root, run the same command GitHub Actions runs on pushes and pull requests:
+
+```sh
+uv run --locked python -m unittest discover -s tests -v
+```
+
 ### Run the notebook or recorder
 
 In VS Code, install the Python and Jupyter extensions and open the repository folder. Open [the exploration notebook](notebook/explore.ipynb), choose **Select Kernel → Python Environments**, and select the project's `.venv`. [VS Code kernel selection](https://code.visualstudio.com/docs/datascience/jupyter-kernel-management)
