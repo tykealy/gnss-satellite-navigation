@@ -90,3 +90,21 @@ uv run --locked python tools/record_gnss.py --help
 ```
 
 Run `uv sync --locked` again after pulling changes to `uv.lock`. To add a project dependency, use `uv add <package>`. For a development-only dependency, use `uv add --dev <package>`. Commit both `pyproject.toml` and `uv.lock` when dependencies change.
+
+### Plot GPS satellites during the campus walk
+
+After `uv sync --locked`, open [the satellite plotting notebook](lib/plot-satellite-positions.ipynb) with the project's `.venv` kernel and run all cells. It uses the existing L1 satellite-state export to show a skyplot, a world ground-track map, a 3D replay, and elevation over time. The map's basemap needs an internet connection.
+
+The receiver marker and viewing angles use the fixed approximate position in `campus.obs`. Hover for GPS observation times and use the 3D slider to replay sampled epochs from the recording.
+
+### Replay the walk in a browser
+
+From the repository root, start a local static server:
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Open [the 3D replay](http://127.0.0.1:8000/web/). Drag the timeline to any L1 observation epoch, use the step buttons for individual observations, or press **Play** to run at the chosen speed. Drag the globe to rotate it and select a satellite ID to inspect its angles, ellipsoidal altitude, and slant range from the approximate campus receiver.
+
+The page reads the checked-in campus recording directly. It needs WebGL and an internet connection to load Three.js; the Earth texture is bundled from the [Three.js examples](https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg).
