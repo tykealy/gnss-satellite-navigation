@@ -4,9 +4,14 @@ version = "0.1.0"
 description = "Tools for recording and exploring GNSS data"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "georinex==1.16.2",
+    "numpy>=1.26",
+    "xarray==2024.11.0",
+]
 
 [dependency-groups]
 dev = [
     "ipykernel>=7.4.0",
+    "pandas>=2.1",
 ]
