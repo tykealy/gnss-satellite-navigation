@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GPS Satellite Replay · Campus walk</title>
+  <link rel="icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23142639'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23235c9b'/%3E%3Cellipse cx='16' cy='16' rx='14' ry='4.5' transform='rotate(-35 16 16)' fill='none' stroke='%23a9d3ff' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+
+<body>
+  <main>
+    <header class="page-header">
+      <div>
+        <h1>GPS Satellite Replay</h1>
+        <p>Campus walk · 13 December 2026</p>
+      </div>
+      <div class="recording">
+        <span>GPS L1 recording</span>
+        <strong id="recording-summary">Loading observation data…</strong>
+      </div>
+    </header>
+
+    <p id="status" role="status">Loading the 3D replay…</p>
+    <div class="replay-layout">
+      <section class="viewport" aria-label="3D Earth-fixed satellite view">
+        <div id="scene"></div>
+        <div class="view-top">
+          <span>Earth-fixed view</span>
+          <span>Drag to rotate · Scroll or pinch to zoom</span>
+        </div>
+        <div class="view-tools">
+          <fieldset class="view-options" disabled>
+            <legend class="sr-only">Display options</legend>
+            <label><input id="show-paths" type="checkbox" checked> Paths</label>
+            <label><input id="show-sightlines" type="checkbox" checked> Sightlines</label>
+            <label><input id="show-labels" type="checkbox" checked> Labels</label>
+          </fieldset>
+          <fieldset class="camera-options" disabled>
+            <legend class="sr-only">Camera controls</legend>
+            <button id="focus-camera" type="button">Face campus</button>
+            <button id="reset-camera" type="button">Reset view</button>
+          </fieldset>
+        </div>
+      </section>
+
+      <section class="timeline" aria-labelledby="timeline-heading">
+        <div class="timeline-header">
+          <h2 id="timeline-heading">Timeline</h2>
+          <div class="clock"><output id="clock" for="scrubber" aria-live="off">–</output> <span>GPS time</span></div>
+        </div>
+        <label class="sr-only" for="scrubber">Observation time</label>
+        <input id="scrubber" type="range" min="0" max="0" step="1" value="0" disabled>
+        <div class="timeline-bounds" aria-hidden="true">
+          <span id="start-time">–</span>
+          <span id="end-time">–</span>
+        </div>
+        <fieldset class="playback" disabled>
+          <legend class="sr-only">Playback controls</legend>
+          <button id="previous" class="step" type="button" aria-label="Previous observation">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M5 4v12m9-11-7 5 7 5z" />
+            </svg>
+          </button>
+          <button id="play" type="button">
+            <svg id="play-icon" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m7 4 9 6-9 6z" />
+            </svg>
+            <span>Play</span>
+          </button>
+          <button id="next" class="step" type="button" aria-label="Next observation">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M15 4v12M6 5l7 5-7 5z" />
+            </svg>
+          </button>
+          <label class="speed" for="speed">Speed
+            <select id="speed">
+              <option value="1">1×</option>
+              <option value="10">10×</option>
+              <option value="30" selected>30×</option>
+              <option value="60">60×</option>
+            </select>
+          </label>
+          <span id="elapsed" class="elapsed">–</span>
+        </fieldset>
+      </section>
+
+      <aside class="satellites" aria-labelledby="satellites-heading">
+        <div class="satellites-header">
+          <h2 id="satellites-heading">Satellites</h2>
+          <span id="observed-count">–</span>
+        </div>
+        <p class="panel-note">Select an ID to inspect. Use the checkboxes to show or hide satellites.</p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Satellite</th>
+              <th scope="col">Elevation</th>
+            </tr>
+          </thead>
+          <tbody id="satellite-list"></tbody>
+        </table>
+        <div class="details" aria-labelledby="details-heading">
+          <h3 id="details-heading">Satellite details</h3>
+          <p id="details-status">Select a satellite above.</p>
+          <dl>
+            <div>
+              <dt>Azimuth</dt>
+              <dd id="azimuth">–</dd>
+            </div>
+            <div>
+              <dt>Elevation</dt>
+              <dd id="elevation">–</dd>
+            </div>
+            <div>
+              <dt>Ellipsoidal altitude</dt>
+              <dd id="altitude">–</dd>
+            </div>
+            <div>
+              <dt>Slant range</dt>
+              <dd id="distance">–</dd>
+            </div>
+          </dl>
+        </div>
+      </aside>
+    </div>
+    <footer>
+      <span>Campus marker: approximate receiver position from RINEX. Gaps indicate missing observations.</span>
+      <a href="https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg">Earth imagery</a>
+    </footer>
+  </main>
+  <script type="module" src="./main.js"></script>
+</body>
+
+</html>
