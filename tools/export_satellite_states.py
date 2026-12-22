@@ -12,7 +12,7 @@ import georinex as gr
 from georinex.rio import opener
 import numpy as np
 
-from lib.gps_satellite_state import GPS_PSEUDORANGE_CODES, GpsSatelliteCalculator, GpsSatelliteState
+from lib.classes.gps_satellite_state import GPS_PSEUDORANGE_CODES, GpsSatelliteCalculator, GpsSatelliteState
 
 
 COLUMNS = (

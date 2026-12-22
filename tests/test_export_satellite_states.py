@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import georinex as gr
 import numpy as np
 
-from lib.gps_satellite_state import GPS_PSEUDORANGE_CODES, GpsSatelliteCalculator
+from lib.classes.gps_satellite_state import GPS_PSEUDORANGE_CODES, GpsSatelliteCalculator
 from tools.export_satellite_states import load_observations, main
 
 
