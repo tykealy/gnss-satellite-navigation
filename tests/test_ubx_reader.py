@@ -73,12 +73,12 @@ def write_recording(directory, *frames):
 
 class NavSatTest(unittest.TestCase):
     @staticmethod
-    def sat_entry(gnss_id, sv_id, cno, elevation, azimuth, flags):
-        return struct.pack("<BBBbhhI", gnss_id, sv_id, cno, elevation, azimuth, 0, flags)
+    def sat_entry(gnss_id, sv_id, cno, elevation, azimuth, flags, residual=0):
+        return struct.pack("<BBBbhhI", gnss_id, sv_id, cno, elevation, azimuth, residual, flags)
 
     def test_decodes_two_satellites_in_one_epoch(self):
         payload = struct.pack("<IBBH", 5000, 1, 2, 0)
-        payload += self.sat_entry(0, 3, 34, 41, 69, 0b1100)    # GPS 3: quality 4, used
+        payload += self.sat_entry(0, 3, 34, 41, 69, 0b1100, residual=-123)  # GPS 3: quality 4, used
         payload += self.sat_entry(6, 11, 26, -2, 236, 0b0110)   # GLONASS 11: quality 6, not used
         with tempfile.TemporaryDirectory() as directory:
             sat = load_nav_sat(write_recording(directory, make_frame(1, 0x35, payload)))
@@ -91,6 +91,7 @@ class NavSatTest(unittest.TestCase):
         self.assertEqual(list(sat["azimuth_deg"]), [69, 236])
         self.assertEqual(list(sat["used"]), [True, False])
         self.assertEqual(list(sat["quality"]), [4, 6])
+        self.assertAlmostEqual(sat["pr_residual_m"][0], -12.3)  # stored in units of 0.1 m
 
     def test_unknown_angles_become_nan(self):
         payload = struct.pack("<IBBH", 5000, 1, 1, 0) + self.sat_entry(3, 9, 31, -91, 400, 0b0010)

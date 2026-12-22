@@ -123,6 +123,10 @@ def load_nav_sat(path) -> dict[str, np.ndarray]:
                        NaN when unknown
         used           True if the satellite was used in the position solution
         quality        receiver's signal quality indicator, 0 (none) to 7 (best)
+        pr_residual_m  pseudorange residual in metres: how far the satellite's measured distance is
+                       from the distance the final position implies. Only meaningful when `used`.
+                       Large values point to errors in that satellite's measurement (for example
+                       signals bounced off a wall, or a long path through the atmosphere).
     """
     with open(path, "rb") as file:
         data = file.read()
@@ -154,6 +158,7 @@ def load_nav_sat(path) -> dict[str, np.ndarray]:
         "azimuth_deg": azimuth,
         "used": (sat["flags"] & 0b1000) != 0,  # flags bit 3 = "satellite used in the solution"
         "quality": (sat["flags"] & 0b111).astype(int),
+        "pr_residual_m": sat["pr_residual"] / 10.0,  # the receiver reports it in units of 0.1 m
     }
 
 
