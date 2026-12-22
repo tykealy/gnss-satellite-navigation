@@ -3,7 +3,9 @@ from pathlib import Path
 
 import numpy as np
 
-from lib.trajectory_analysis import route_length_m, summarize_trajectory, to_enu
+from lib.trajectory_analysis import (
+    find_initial_stationary_period, route_length_m, summarize_trajectory, to_enu,
+)
 from lib.ubx_reader import load_nav_pvt
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +43,39 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(summary["single_epochs"] + summary["dgps_epochs"], 3249)
         self.assertAlmostEqual(summary["single_share"], 0.832, places=3)
         self.assertAlmostEqual(summary["duration_s"], 3661, delta=1)
+
+
+class StationaryPeriodTest(unittest.TestCase):
+    @staticmethod
+    def one_hz(speeds):
+        return np.asarray(speeds, dtype=float), np.arange(len(speeds)) * 1000
+
+    def test_finds_where_walking_starts(self):
+        speed, itow = self.one_hz([0.02] * 100 + [1.0] * 50)
+        period = find_initial_stationary_period(speed, itow)
+        self.assertEqual((period.start, period.end), (0, 100))
+        self.assertEqual(period.count, 100)
+        self.assertAlmostEqual(period.duration_s, 99)  # first to last epoch: 99 one-second steps
+
+    def test_one_noisy_reading_does_not_end_the_period(self):
+        speed, itow = self.one_hz([0.02] * 50 + [0.9] + [0.02] * 50 + [1.0] * 20)
+        self.assertEqual(find_initial_stationary_period(speed, itow).end, 101)
+
+    def test_never_moving_is_all_stationary(self):
+        speed, itow = self.one_hz([0.01] * 30)
+        self.assertEqual(find_initial_stationary_period(speed, itow).end, 30)
+
+    def test_moving_from_the_start_has_no_stationary_period(self):
+        speed, itow = self.one_hz([1.0] * 30)
+        period = find_initial_stationary_period(speed, itow)
+        self.assertEqual((period.start, period.end, period.duration_s), (0, 0, 0.0))
+
+    def test_real_recording_stands_still_for_391_epochs(self):
+        pvt = load_nav_pvt(RECORDING)
+        period = find_initial_stationary_period(pvt["speed_m_s"], pvt["itow_ms"])
+        self.assertEqual(period.end, 391)
+        # The clock span is 420 s, not 390 s: the recording has a 30 s gap after epoch 9.
+        self.assertAlmostEqual(period.duration_s, 420, delta=1)
 
 
 if __name__ == "__main__":

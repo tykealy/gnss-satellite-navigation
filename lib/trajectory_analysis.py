@@ -8,6 +8,8 @@ so we convert them to East / North / Up (ENU) relative to one chosen point:
     Up    = metres upwards
 """
 
+from dataclasses import dataclass
+
 import numpy as np
 
 if __package__:
@@ -72,3 +74,43 @@ def summarize_trajectory(pvt: dict) -> dict:
         "east_range_m": float(np.ptp(enu[:, 0])),
         "north_range_m": float(np.ptp(enu[:, 1])),
     }
+
+
+@dataclass(frozen=True)
+class StationaryPeriod:
+    """A stretch of epochs where the receiver was standing still.
+
+    `start` is the first epoch and `end` is one past the last epoch, so the epochs are
+    `slice(start, end)`. If the receiver never stood still at the start, start == end.
+    """
+    start: int
+    end: int
+    duration_s: float
+
+    @property
+    def epochs(self) -> slice:
+        return slice(self.start, self.end)
+
+    @property
+    def count(self) -> int:
+        return self.end - self.start
+
+
+def find_initial_stationary_period(speed_m_s, itow_ms, *, speed_limit_m_s=0.3, sustained_epochs=5):
+    """Find how long the receiver stood still at the start of the recording.
+
+    The receiver reports its own speed. Standing still, that speed is noise of a few cm/s
+    (in our recording never above 0.21 m/s). Walking is about 1 m/s. We say the walk has
+    started at the first epoch where the speed stays above `speed_limit_m_s` for
+    `sustained_epochs` epochs in a row. Asking for several epochs in a row stops one noisy
+    reading from ending the stationary period too early.
+    """
+    speed = np.asarray(speed_m_s, dtype=float)
+    itow = np.asarray(itow_ms)
+    moving = speed > speed_limit_m_s
+    # A window of `sustained_epochs` epochs is "all moving" when its count of moving epochs is full.
+    counts = np.convolve(moving, np.ones(sustained_epochs, dtype=int), mode="valid")
+    walking = np.flatnonzero(counts == sustained_epochs)
+    end = int(walking[0]) if len(walking) else len(speed)
+    duration_s = float(itow[end - 1] - itow[0]) / 1000 if end > 0 else 0.0
+    return StationaryPeriod(start=0, end=end, duration_s=duration_s)
