@@ -10,7 +10,7 @@ import georinex as gr
 import numpy as np
 import pandas as pd
 
-from lib.gps_satellite_state import GpsSatelliteCalculator
+from lib.classes.gps_satellite_state import GpsSatelliteCalculator
 
 
 ROOT = Path(__file__).resolve().parents[1]
