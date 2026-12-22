@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from lib.ubx_reader import iter_frames, load_nav_pvt
+from lib.ubx_reader import iter_frames, load_nav_dop, load_nav_pvt, load_nav_sat
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORDING = ROOT / "gnss-logs" / "f9p-20261213-1915-2016-combined.ubx"
@@ -63,6 +63,74 @@ class NavPvtTest(unittest.TestCase):
         self.assertFalse(np.isnat(pvt["time_utc"]).any())
         # MRTKLIB shows SINGLE 2,703 epochs and DGPS 546 epochs.
         self.assertEqual(int(pvt["differential"].sum()), 546)
+
+
+def write_recording(directory, *frames):
+    path = Path(directory) / "recording.ubx"
+    path.write_bytes(b"".join(frames))
+    return path
+
+
+class NavSatTest(unittest.TestCase):
+    @staticmethod
+    def sat_entry(gnss_id, sv_id, cno, elevation, azimuth, flags):
+        return struct.pack("<BBBbhhI", gnss_id, sv_id, cno, elevation, azimuth, 0, flags)
+
+    def test_decodes_two_satellites_in_one_epoch(self):
+        payload = struct.pack("<IBBH", 5000, 1, 2, 0)
+        payload += self.sat_entry(0, 3, 34, 41, 69, 0b1100)    # GPS 3: quality 4, used
+        payload += self.sat_entry(6, 11, 26, -2, 236, 0b0110)   # GLONASS 11: quality 6, not used
+        with tempfile.TemporaryDirectory() as directory:
+            sat = load_nav_sat(write_recording(directory, make_frame(1, 0x35, payload)))
+
+        self.assertEqual(list(sat["itow_ms"]), [5000, 5000])
+        self.assertEqual(list(sat["gnss_id"]), [0, 6])
+        self.assertEqual(list(sat["sv_id"]), [3, 11])
+        self.assertEqual(list(sat["cno_dbhz"]), [34, 26])
+        self.assertEqual(list(sat["elevation_deg"]), [41, -2])
+        self.assertEqual(list(sat["azimuth_deg"]), [69, 236])
+        self.assertEqual(list(sat["used"]), [True, False])
+        self.assertEqual(list(sat["quality"]), [4, 6])
+
+    def test_unknown_angles_become_nan(self):
+        payload = struct.pack("<IBBH", 5000, 1, 1, 0) + self.sat_entry(3, 9, 31, -91, 400, 0b0010)
+        with tempfile.TemporaryDirectory() as directory:
+            sat = load_nav_sat(write_recording(directory, make_frame(1, 0x35, payload)))
+        self.assertTrue(np.isnan(sat["elevation_deg"][0]))
+        self.assertTrue(np.isnan(sat["azimuth_deg"][0]))
+
+    def test_skips_a_message_whose_length_does_not_match_its_count(self):
+        broken = struct.pack("<IBBH", 5000, 1, 3, 0) + self.sat_entry(0, 3, 34, 41, 69, 0b1000)  # says 3, holds 1
+        good = struct.pack("<IBBH", 6000, 1, 1, 0) + self.sat_entry(0, 3, 34, 41, 69, 0b1000)
+        with tempfile.TemporaryDirectory() as directory:
+            sat = load_nav_sat(write_recording(directory, make_frame(1, 0x35, broken), make_frame(1, 0x35, good)))
+        self.assertEqual(list(sat["itow_ms"]), [6000])
+
+    def test_real_recording(self):
+        sat = load_nav_sat(RECORDING)
+        self.assertEqual(len(np.unique(sat["itow_ms"])), 3246)
+        known = ~np.isnan(sat["elevation_deg"])
+        self.assertTrue(((sat["elevation_deg"][known] >= -90) & (sat["elevation_deg"][known] <= 90)).all())
+        self.assertTrue(((sat["azimuth_deg"][known] >= 0) & (sat["azimuth_deg"][known] <= 360)).all())
+        self.assertEqual(int((~known).sum()), 360)       # BeiDou entries with an unknown angle
+        self.assertFalse(sat["used"][~known].any())      # none of them was used in a position
+        self.assertGreater(sat["used"].sum(), 0)
+
+
+class NavDopTest(unittest.TestCase):
+    def test_decodes_dop_values_stored_times_one_hundred(self):
+        payload = struct.pack("<I7H", 7000, 131, 111, 70, 96, 56, 38, 41)
+        with tempfile.TemporaryDirectory() as directory:
+            dop = load_nav_dop(write_recording(directory, make_frame(1, 4, payload)))
+        self.assertEqual(list(dop["itow_ms"]), [7000])
+        self.assertAlmostEqual(dop["gdop"][0], 1.31)
+        self.assertAlmostEqual(dop["pdop"][0], 1.11)
+        self.assertAlmostEqual(dop["tdop"][0], 0.70)
+        self.assertAlmostEqual(dop["vdop"][0], 0.96)
+        self.assertAlmostEqual(dop["hdop"][0], 0.56)
+
+    def test_real_recording(self):
+        self.assertEqual(len(load_nav_dop(RECORDING)["itow_ms"]), 3247)
 
 
 if __name__ == "__main__":
