@@ -114,3 +114,48 @@ def find_initial_stationary_period(speed_m_s, itow_ms, *, speed_limit_m_s=0.3, s
     end = int(walking[0]) if len(walking) else len(speed)
     duration_s = float(itow[end - 1] - itow[0]) / 1000 if end > 0 else 0.0
     return StationaryPeriod(start=0, end=end, duration_s=duration_s)
+
+
+def position_spread(enu) -> dict:
+    """Measure how much a set of positions is spread out around their own average.
+
+    `enu` is an (N, 3) array of East, North, Up metres (see `to_enu`). When the receiver was
+    standing still, every position should be the same, so the spread is the receiver's
+    **precision**: how repeatable its answers are. It is NOT accuracy: a receiver can repeat
+    the same wrong answer, which would look precise.
+
+    Returns metres:
+        std_east_m, std_north_m, std_up_m   standard deviation in each direction
+        std_horizontal_m                    sqrt(std_east**2 + std_north**2)
+        std_3d_m                            sqrt(std_east**2 + std_north**2 + std_up**2)
+        cep50_m, cep95_m                    half / 95% of positions are within this horizontal
+                                            distance of the average
+        max_horizontal_m                    the largest horizontal distance from the average
+    """
+    enu = np.asarray(enu, dtype=float)
+    if len(enu) < 2:
+        raise ValueError("need at least two positions to measure a spread")
+    east, north, up = np.std(enu, axis=0, ddof=1)  # sample standard deviation
+    from_average = enu[:, :2] - enu[:, :2].mean(axis=0)
+    horizontal = np.hypot(from_average[:, 0], from_average[:, 1])
+    return {
+        "std_east_m": float(east),
+        "std_north_m": float(north),
+        "std_up_m": float(up),
+        "std_horizontal_m": float(np.hypot(east, north)),
+        "std_3d_m": float(np.sqrt(east**2 + north**2 + up**2)),
+        "cep50_m": float(np.percentile(horizontal, 50)),
+        "cep95_m": float(np.percentile(horizontal, 95)),
+        "max_horizontal_m": float(horizontal.max()),
+    }
+
+
+def lag1_autocorrelation(values) -> float:
+    """How much each value looks like the one just before it, from -1 to +1.
+
+    Near 0: the values are independent random noise. Near +1: they drift slowly, so
+    neighbouring values are almost the same (the errors are not independent).
+    """
+    values = np.asarray(values, dtype=float)
+    centred = values - values.mean()
+    return float((centred[1:] * centred[:-1]).sum() / (centred * centred).sum())
