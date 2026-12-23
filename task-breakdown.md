@@ -23,7 +23,7 @@ No data recollection or repetition of completed tasks is required. This plan cov
 - [x] Estimate receiver coordinates and clock bias.
 - [x] Convert ECEF to latitude, longitude and ellipsoidal height.
 - [x] Handle convergence and invalid solutions.
-- [ ] Generate the baseline SPP trajectory.
+- [x] Generate the baseline SPP trajectory.
 
 **Input:** Existing satellite positions, pseudoranges and satellite clock corrections.
 
