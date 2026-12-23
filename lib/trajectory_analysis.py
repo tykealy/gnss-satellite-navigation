@@ -13,9 +13,9 @@ from dataclasses import dataclass
 import numpy as np
 
 if __package__:
-    from .constants import WGS84_ECCENTRICITY_SQUARED, WGS84_SEMI_MAJOR_AXIS_M
+    from .constants.constants import WGS84_ECCENTRICITY_SQUARED, WGS84_SEMI_MAJOR_AXIS_M
 else:  # Notebook launched from lib/
-    from constants import WGS84_ECCENTRICITY_SQUARED, WGS84_SEMI_MAJOR_AXIS_M
+    from constants.constants import WGS84_ECCENTRICITY_SQUARED, WGS84_SEMI_MAJOR_AXIS_M
 
 
 def geodetic_to_ecef(lat_deg, lon_deg, height_m):

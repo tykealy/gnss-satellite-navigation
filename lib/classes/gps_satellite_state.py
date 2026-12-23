@@ -7,9 +7,8 @@ from math import atan2, cos, degrees, hypot, isfinite, sin, sqrt
 import numpy as np
 import xarray as xr
 
-
 if __package__:
-    from .constants import (
+    from ..constants.constants import (
         GPS_EARTH_ROTATION_RATE_RAD_S, GPS_EPOCH, GPS_GRAVITATIONAL_CONSTANT_M3_S2,
         SPEED_OF_LIGHT_M_S, WGS84_ECCENTRICITY_SQUARED, WGS84_SEMI_MAJOR_AXIS_M,
     )
